@@ -86,13 +86,22 @@ def adicionar_mare_interpolada(df, tabua):
 
 # ---------- regra do sensor refeita offline (permite testar outras metas) ----------
 
-def risco_offline(chuva, mare_m, limiar_chuva=5.0, limiar_mare=2.0, margem=0.7):
+def risco_offline(chuva, mare_m, limiar_chuva=8.4, limiar_mare=2.0, margem=0.7,
+                  chuva_extrema=None, mare_extrema=None):
+    """Mesma regra do analisador.c. `chuva` e o acumulado de 24 h (mm).
+    Com `chuva_extrema` e `mare_extrema` (ex.: 50 e 2,7) liga as condicoes isoladas;
+    com None, so a condicao combinada (a regra da primeira versao do artigo)."""
     chuva, mare = np.asarray(chuva, float), np.asarray(mare_m, float)
     sem = np.isnan(chuva) | np.isnan(mare)
     ocorrendo = (chuva >= limiar_chuva) & (mare >= limiar_mare)
     potencial = (chuva >= margem * limiar_chuva) & (mare >= margem * limiar_mare)
     r = np.where(ocorrendo, 3, np.where(potencial, 2, 1))
-    return np.where(sem, 0, r)
+    r = np.where(sem, 0, r)
+    if chuva_extrema is not None:
+        r = np.where(chuva >= chuva_extrema, 3, r)
+    if mare_extrema is not None:
+        r = np.where(mare >= mare_extrema, 3, r)
+    return r
 
 
 # ---------- janelas e rótulos ----------
@@ -329,7 +338,7 @@ def calibracao(y, prob, bins=8):
     return tab, brier, (1 - brier / ref) if ref else np.nan
 
 
-def risco_relativo(w, c_forte=5.0, m_alta=2.0):
+def risco_relativo(w, c_forte=8.4, m_alta=2.0):
     forte = (w["chuva_max"] >= c_forte).to_numpy()
     alta = (w["mare_h"] >= m_alta).to_numpy()
     y = w["y"].to_numpy()
