@@ -8,3 +8,5 @@ experimento/resultados/
 experimento/__pycache__/
 .ipynb_checkpoints/
 .venv/
+build_cenarios/
+__pycache__/

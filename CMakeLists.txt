@@ -46,8 +46,11 @@ target_include_directories(backflow_core PUBLIC
     ${MOSQ_INCLUDE_DIR}
 )
 
+# Pasta de dados (tabua, inventario, logs). Pode ser trocada sem editar o codigo:
+#   cmake -DSENSOR_DATA_DIR=/outra/pasta ..
+set(SENSOR_DATA_DIR "${CMAKE_SOURCE_DIR}/data" CACHE PATH "Pasta de dados do sensor")
 target_compile_definitions(backflow_core PUBLIC
-    DATA_DIR="${CMAKE_SOURCE_DIR}/data"
+    DATA_DIR="${SENSOR_DATA_DIR}"
 )
 
 target_compile_options(backflow_core PRIVATE -Wall -Wextra)
