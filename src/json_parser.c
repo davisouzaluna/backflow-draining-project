@@ -21,6 +21,25 @@ static int reservar(RegistroChuva **v, size_t *cap, size_t n)
     return 1;
 }
 
+static void extrair_estacao(RegistroChuva *r, const cJSON *obj)
+{
+    static const char *const campos[] = JSON_CAMPOS_ESTACAO;
+    size_t i;
+
+    for (i = 0; i < sizeof(campos) / sizeof(campos[0]); i++) {
+        const cJSON *c = cJSON_GetObjectItemCaseSensitive(obj, campos[i]);
+
+        if (cJSON_IsString(c) && c->valuestring[0] != '\0') {
+            strncpy(r->estacao, c->valuestring, sizeof(r->estacao) - 1);
+            return;
+        }
+        if (cJSON_IsNumber(c)) {
+            snprintf(r->estacao, sizeof(r->estacao), "%.0f", c->valuedouble);
+            return;
+        }
+    }
+}
+
 static void preencher(RegistroChuva *r, const cJSON *obj)
 {
     const cJSON *chuva = cJSON_GetObjectItemCaseSensitive(obj, JSON_CAMPO_CHUVA);
@@ -33,6 +52,7 @@ static void preencher(RegistroChuva *r, const cJSON *obj)
     }
     if (cJSON_IsString(dh))
         strncpy(r->data_hora, dh->valuestring, sizeof(r->data_hora) - 1);
+    extrair_estacao(r, obj);
 }
 
 int json_apac_extrair(const char *raw_json, const char *cidade, RegistroChuva **saida)

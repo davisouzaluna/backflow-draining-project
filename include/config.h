@@ -26,6 +26,11 @@
 #define JSON_CAMPO_CIDADE   "cidade"
 #define JSON_CAMPO_CHUVA    "chuva"
 #define JSON_CAMPO_DATAHORA "dataHora"
+/* Nomes candidatos para o identificador da estacao no JSON da APAC. O
+   primeiro que existir no registro vale. Confirme o nome real rodando
+   scripts/inspecionar_apac.py e deixe so ele aqui. */
+#define JSON_CAMPOS_ESTACAO { "codestacao", "codEstacao", "estacao", \
+                              "idEstacao", "nomeEstacao", "nome" }
 
 #define DRENAGEM_TIPO_BL "BL"
 #define DRENAGEM_TIPO_PV "PV"
@@ -34,11 +39,32 @@
 #define Z0_RECIFE 1.35
 #define HABILITAR_MARE_HARMONICA 0
 
-/* Limiares iniciais (provisorios). Condicao de refluxo: chuva >= LIMIAR_CHUVA
-   e mare >= LIMIAR_MARE (altura em metros, datum DHN). Se o adaptador levar
-   o limiar de chuva a 0, o sensor passa a operar so com a mare. */
-#define LIMIAR_CHUVA_INICIAL_MM 5.0
+/* Chuva: acumulado por janela. Cada registro do feed e a chuva de um
+   intervalo curto de uma estacao. O sensor soma os registros de cada
+   estacao nas janelas abaixo (contadas para tras a partir do registro mais
+   recente do feed) e tira a media entre as estacoes. */
+#define CHUVA_JANELA_CURTA_MIN 60
+#define CHUVA_JANELA_LONGA_MIN 1440
+#define MAX_ESTACOES 128
+/* Se o dado mais novo do feed tiver mais minutos que isto, a chuva fica
+   indisponivel (estado INDETERMINADO). 0 desliga a regra. Ligue (ex.: 120)
+   so depois de confirmar APAC_DATAHORA_UTC, senao a idade sai errada. */
+#define CHUVA_ATRASO_MAX_MIN 0
+
+/* Limiares iniciais (provisorios). R e o acumulado de chuva em 24 h (mm), H
+   e a altura da mare (m, datum DHN). Condicao combinada: chuva24h >= R e
+   mare >= H. Ha mais duas condicoes isoladas, nao adaptaveis: so chuva
+   (>= LIMIAR_CHUVA_EXTREMA_MM) e so mare (>= LIMIAR_MARE_EXTREMA_M). Se o
+   adaptador levar R a 0, a condicao combinada passa a depender so da mare.
+   R = 8,4 mm/24 h e o inicio da faixa "chuva moderada" de Souza et al.
+   (2012), que ja pode alagar no Recife. H = 2,0 m e provisorio (mare que
+   agrava chuva, ver Santana et al.). 50 mm/24 h e a ordem de grandeza em que
+   a chuva sozinha alaga a cidade. 2,7 m e a mare que alaga sem chuva
+   (Silva Junior et al., 2020). Todos sao hipoteses a testar. */
+#define LIMIAR_CHUVA_INICIAL_MM 8.4
 #define LIMIAR_MARE_INICIAL_M   2.0
+#define LIMIAR_CHUVA_EXTREMA_MM 50.0
+#define LIMIAR_MARE_EXTREMA_M   2.7
 #define LIMIAR_CHUVA_MIN_MM 0.0
 #define LIMIAR_CHUVA_MAX_MM 50.0
 #define LIMIAR_MARE_MIN_M   1.0

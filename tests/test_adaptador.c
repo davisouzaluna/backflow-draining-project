@@ -37,7 +37,7 @@ static void test_tp_tn_nao_mudam(void)
 static void test_fp_converge(void)
 {
     Limiares l = {LIMIAR_CHUVA_INICIAL_MM, LIMIAR_MARE_INICIAL_M};
-    double r = 7.0, h = 2.3;
+    double r = 12.0, h = 2.3;
     int i;
 
     CHECK(alerta_em(l, r, h), "contexto alerta no inicio");

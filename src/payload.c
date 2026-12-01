@@ -36,6 +36,9 @@ char *payload_serializar(const LeituraVirtual *l)
     o = cJSON_AddObjectToObject(raiz, "chuva");
     cJSON_AddBoolToObject(o, "disponivel", l->chuva.disponivel);
     cJSON_AddNumberToObject(o, "media_mm", l->chuva_media);
+    cJSON_AddNumberToObject(o, "acum_1h_mm", chuva_1h(&l->chuva));
+    cJSON_AddNumberToObject(o, "acum_24h_mm", chuva_24h(&l->chuva));
+    cJSON_AddBoolToObject(o, "estacoes_ident", l->chuva.estacoes_ident);
     cJSON_AddNumberToObject(o, "maior_mm", l->chuva.maior_chuva);
     cJSON_AddNumberToObject(o, "estacoes", l->chuva.total_estacoes);
     cJSON_AddStringToObject(o, "ultima_leitura", l->chuva.ultima_leitura);
@@ -74,6 +77,8 @@ char *payload_serializar(const LeituraVirtual *l)
     cJSON_AddNumberToObject(o, "codigo", l->analise.risco);
     cJSON_AddStringToObject(o, "nome", analisador_nome_risco(l->analise.risco));
     cJSON_AddBoolToObject(o, "alerta", l->analise.alerta);
+    cJSON_AddNumberToObject(o, "via_codigo", l->analise.via);
+    cJSON_AddStringToObject(o, "via", analisador_nome_via(l->analise.via));
 
     o = cJSON_AddObjectToObject(raiz, "pergunta");
     cJSON_AddBoolToObject(o, "ativa", l->pergunta);

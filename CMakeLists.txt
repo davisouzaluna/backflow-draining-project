@@ -68,6 +68,10 @@ add_executable(test_adaptador tests/test_adaptador.c)
 target_link_libraries(test_adaptador PRIVATE backflow_core)
 add_test(NAME adaptador COMMAND test_adaptador)
 
+add_executable(test_chuva tests/test_chuva.c)
+target_link_libraries(test_chuva PRIVATE backflow_core)
+add_test(NAME chuva COMMAND test_chuva)
+
 add_executable(test_feedback tests/test_feedback.c src/feedback.c src/adaptador.c)
 target_include_directories(test_feedback PRIVATE include ${CJSON_INCLUDE_DIR})
 target_compile_definitions(test_feedback PRIVATE DATA_DIR="/tmp/bf_test_data")

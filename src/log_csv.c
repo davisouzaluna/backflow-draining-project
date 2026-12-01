@@ -9,7 +9,8 @@ static const char CABECALHO[] =
     "estacoes,chuva_ultima_leitura,mare_ok,mare_evento_data,mare_evento_hora,"
     "mare_evento_m,mare_interp_m,mare_min_dia_m,mare_max_dia_m,mare_dif_min,"
     "limiar_chuva_mm,limiar_mare_m,alerta,pergunta,risco_codigo,risco_nome,"
-    "http_code,curl_rc,fetch_ms,connect_ms,ttfb_ms,bytes,idade_dado_s\n";
+    "http_code,curl_rc,fetch_ms,connect_ms,ttfb_ms,bytes,idade_dado_s,"
+    "chuva_1h_mm,chuva_24h_mm,registros,estacoes_ident,via_codigo\n";
 
 static void garantir_cabecalho(void)
 {
@@ -55,12 +56,14 @@ int log_csv_registrar(const LeituraVirtual *l)
             l->mare.data, l->mare.hora, l->mare.altura, mare_altura_efetiva(&l->mare),
             l->mare.menor_altura_dia, l->mare.maior_altura_dia,
             l->mare.diferenca_minutos);
-    fprintf(f, "%.4f,%.4f,%d,%d,%d,%s,%ld,%d,%.1f,%.1f,%.1f,%lu,%.1f\n",
+    fprintf(f, "%.4f,%.4f,%d,%d,%d,%s,%ld,%d,%.1f,%.1f,%.1f,%lu,%.1f,%.4f,%.4f,%d,%d,%d\n",
             l->analise.limiares.chuva_mm, l->analise.limiares.mare_m,
             l->analise.alerta, l->pergunta, l->analise.risco,
             analisador_nome_risco(l->analise.risco), l->chuva.http_code,
             l->chuva.curl_rc, l->chuva.fetch_ms, l->chuva.connect_ms,
-            l->chuva.ttfb_ms, (unsigned long)l->chuva.bytes, l->chuva.idade_dado_s);
+            l->chuva.ttfb_ms, (unsigned long)l->chuva.bytes, l->chuva.idade_dado_s,
+            chuva_1h(&l->chuva), chuva_24h(&l->chuva), l->chuva.registros,
+            l->chuva.estacoes_ident, l->analise.via);
 
     fclose(f);
     return 1;

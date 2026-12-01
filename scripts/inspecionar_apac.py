@@ -116,14 +116,14 @@ def main():
             print("  => o feed parece estar no horario local (APAC_DATAHORA_UTC 0).")
         else:
             print("  => inconclusivo; compare a hora do dado com a hora real de uma chuva conhecida.")
-        por_estacao = collections.Counter(json.dumps({k: r.get(k) for k in ("codestacao", "estacao", "nome") if k in r}, sort_keys=True) for r in alvo)
+        por_estacao = collections.Counter(json.dumps({k: r.get(k) for k in ("codestacao", "codEstacao", "estacao", "nome") if k in r}, sort_keys=True) for r in alvo)
         n_est = len(por_estacao)
         print(f"estacoes distintas (por campos de identificacao): {n_est}")
         print("\nVEREDITO SOBRE HISTORICO:")
         ts_por_est = collections.defaultdict(set)
         for r, d in zip(alvo, dhs):
             if d:
-                ts_por_est[r.get("codestacao", r.get("nome", "?"))].add(d)
+                ts_por_est[r.get("codestacao", r.get("codEstacao", r.get("nome", "?")))].add(d)
         med_ts = statistics.median(len(v) for v in ts_por_est.values())
         print(f"instantes distintos por estacao: mediana {med_ts:.0f}")
         if med_ts > 1:
@@ -138,7 +138,7 @@ def main():
     for r, d in zip(alvo, dhs):
         if d and r.get("chuva") not in (None, ""):
             try:
-                por_cod[r.get("codestacao", "?")].append((d, float(str(r["chuva"]).replace(",", "."))))
+                por_cod[r.get("codestacao", r.get("codEstacao", r.get("nome", "?")))].append((d, float(str(r["chuva"]).replace(",", "."))))
             except ValueError:
                 pass
     todos = [v for lst in por_cod.values() for _, v in lst]
@@ -150,9 +150,31 @@ def main():
         ult = max(d for lst in por_cod.values() for d, _ in lst)
         nl = [v for lst in por_cod.values() for d, v in lst if d == ult]
         print(f"no instante mais recente ({ult}): {len(nl)} estacoes com chuva, media={sum(nl)/len(nl):.2f} mm")
-        print("  O sensor em C faz a media sobre TODOS os registros de Recife do feed, nao so o instante mais recente.")
-        print("  Se houver serie por estacao, isso mistura horas diferentes. Confirme acima e ajuste chuva_agregar.")
-        print("  Janela do acumulado: so se descobre com dia de chuva (compare duas leituras seguidas) ou na documentacao.")
+        print("  O sensor em C soma os registros de cada estacao nas ultimas 1 h e 24 h (chuva_agregar)")
+        print("  e divide pelo numero de estacoes. Isso so vale se cada registro for a chuva de UM")
+        print("  intervalo curto. Se o valor for um acumulado (24 h) que se repete a cada leitura,")
+        print("  a soma conta a mesma chuva varias vezes: nesse caso use o ultimo valor de cada estacao.")
+        # Teste simples: em estacao que choveu, o valor cresce e depois cai a 0 (acumulado) ou oscila (intervalo)?
+        monot = 0
+        com_chuva = 0
+        for lst in por_cod.values():
+            lst.sort()
+            vals = [v for _, v in lst]
+            if max(vals) > 0:
+                com_chuva += 1
+                if all(b >= a_ for a_, b in zip(vals, vals[1:])):
+                    monot += 1
+        if com_chuva:
+            print(f"  estacoes com chuva na serie: {com_chuva}; com valores nunca decrescentes: {monot}")
+            if monot == com_chuva:
+                print("  => valores so crescem: o campo parece ACUMULADO. Nao some os registros.")
+            else:
+                print("  => valores sobem e descem: o campo parece chuva POR INTERVALO. A soma por janela vale.")
+        else:
+            print("  Nenhuma estacao com chuva agora; rode de novo em dia de chuva para decidir.")
+        dup = collections.Counter((c, d) for c, lst in por_cod.items() for d, _ in lst)
+        n_dup = sum(1 for v in dup.values() if v > 1)
+        print(f"  pares (estacao, instante) repetidos: {n_dup}  (devem ser 0, senao a soma duplica)")
     else:
         print("\nchuva: nenhum valor numerico em", a.cidade)
     print("\nExemplo de registro:", json.dumps(alvo[0], ensure_ascii=False))

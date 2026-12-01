@@ -14,8 +14,9 @@ void relatorio_imprimir(const LeituraVirtual *l)
 
     printf("\n=== SENSOR VIRTUAL RECIFE | %s ===\n", l->timestamp);
 
-    printf("Chuva: media=%.2f mm | maior=%.2f mm | estacoes=%d | ultima=%s\n",
-           l->chuva_media, l->chuva.maior_chuva, l->chuva.total_estacoes,
+    printf("Chuva: 1h=%.2f mm | 24h=%.2f mm | maior registro=%.2f mm | estacoes=%d%s | ultima=%s\n",
+           chuva_1h(&l->chuva), chuva_24h(&l->chuva), l->chuva.maior_chuva,
+           l->chuva.total_estacoes, l->chuva.estacoes_ident ? "" : " (estimado)",
            l->chuva.ultima_leitura);
 
     if (l->mare.disponivel)
@@ -41,6 +42,9 @@ void relatorio_imprimir(const LeituraVirtual *l)
     linha_meta("chuva (limiar)", &a->chuva_limiar, "mm");
     linha_meta("mare (margem)", &a->mare_margem, "m");
     linha_meta("mare (limiar)", &a->mare_limiar, "m");
+    linha_meta("chuva (so chuva)", &a->chuva_extrema, "mm");
+    linha_meta("mare (so mare)", &a->mare_extrema, "m");
 
-    printf("RESULTADO: %s\n", analisador_nome_risco(a->risco));
+    printf("RESULTADO: %s (via: %s)\n", analisador_nome_risco(a->risco),
+           analisador_nome_via(a->via));
 }
