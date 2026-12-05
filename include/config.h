@@ -82,16 +82,28 @@
 #define ARQUIVO_ESTADO_LIMIARES DATA_DIR "/limiares_estado.csv"
 
 #define MQTT_HABILITADO 1
+#ifndef MQTT_HOST
 #define MQTT_HOST "localhost"
+#endif
+#ifndef MQTT_PORTA
 #define MQTT_PORTA 1883
+#endif
 #define MQTT_KEEPALIVE_S 60
 #define MQTT_QOS 1
+#ifndef MQTT_CLIENT_ID
 #define MQTT_CLIENT_ID "sensor-virtual-recife"
+#endif
 #define MQTT_USUARIO ""
 #define MQTT_SENHA ""
+#ifndef MQTT_TOPICO_LEITURA
 #define MQTT_TOPICO_LEITURA "backflow/recife/leitura"
+#endif
+#ifndef MQTT_TOPICO_STATUS
 #define MQTT_TOPICO_STATUS  "backflow/recife/status"
+#endif
+#ifndef MQTT_TOPICO_FEEDBACK
 #define MQTT_TOPICO_FEEDBACK "backflow/recife/feedback"
+#endif
 
 #define FEEDBACK_HABILITADO 1
 #define FEEDBACK_VALIDADE_S 3600
@@ -108,5 +120,15 @@
 #define LOG_BRUTO_HABILITADO 1
 #define LOG_BRUTO_A_CADA 10
 #define DIR_BRUTO DATA_DIR "/raw"
+
+/* Medicao de desempenho (experimento/rodar_desempenho.sh). Com 1, o sensor
+   grava o tempo de cada etapa do ciclo, a CPU e a memoria do processo e o
+   tempo de tratamento de cada confirmacao. Com 0 (padrao), nada disso e
+   compilado. */
+#ifndef MEDIR_DESEMPENHO
+#define MEDIR_DESEMPENHO 0
+#endif
+#define ARQUIVO_DESEMPENHO_CICLOS   DATA_DIR "/desempenho_ciclos.csv"
+#define ARQUIVO_DESEMPENHO_FEEDBACK DATA_DIR "/desempenho_feedback.csv"
 
 #endif

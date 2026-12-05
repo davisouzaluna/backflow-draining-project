@@ -38,6 +38,7 @@ add_library(backflow_core STATIC
     src/mqtt_publisher.c
     src/log_csv.c
     src/log_bruto.c
+    src/medicao.c
 )
 
 target_include_directories(backflow_core PUBLIC
@@ -75,7 +76,7 @@ add_executable(test_chuva tests/test_chuva.c)
 target_link_libraries(test_chuva PRIVATE backflow_core)
 add_test(NAME chuva COMMAND test_chuva)
 
-add_executable(test_feedback tests/test_feedback.c src/feedback.c src/adaptador.c)
+add_executable(test_feedback tests/test_feedback.c src/feedback.c src/adaptador.c src/medicao.c)
 target_include_directories(test_feedback PRIVATE include ${CJSON_INCLUDE_DIR})
 target_compile_definitions(test_feedback PRIVATE DATA_DIR="/tmp/bf_test_data")
 target_link_libraries(test_feedback PRIVATE Threads::Threads ${CJSON_LIBRARY} m)

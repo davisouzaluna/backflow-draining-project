@@ -7,6 +7,9 @@
 #include "config.h"
 #include "adaptador.h"
 #include "feedback.h"
+#if MEDIR_DESEMPENHO
+#include "medicao.h"
+#endif
 
 #define ANEL 64
 #define USUARIOS 128
@@ -188,7 +191,7 @@ static int ja_visto(const char *nome, long long boot, unsigned long seq)
     return 0;
 }
 
-int feedback_processar(const char *json, size_t n)
+static int processar(const char *json, size_t n)
 {
     cJSON *raiz = cJSON_ParseWithLength(json, n);
     const cJSON *u, *h, *b, *s, *t;
@@ -305,6 +308,21 @@ fim:
     pthread_mutex_unlock(&trava);
     cJSON_Delete(raiz);
     return aceito;
+}
+
+/* Com MEDIR_DESEMPENHO, o tempo inclui a espera pela trava, o parse do JSON,
+   as verificacoes, a adaptacao (se aceita) e a escrita no feedback_log.csv. */
+int feedback_processar(const char *json, size_t n)
+{
+#if MEDIR_DESEMPENHO
+    double inicio = medicao_agora_ms();
+    int aceito = processar(json, n);
+
+    medicao_feedback(inicio, medicao_agora_ms(), aceito);
+    return aceito;
+#else
+    return processar(json, n);
+#endif
 }
 
 EstatisticaFeedback feedback_estatistica(void)

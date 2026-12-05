@@ -32,11 +32,14 @@ def main():
     ap.add_argument("--atraso", type=int, default=120)
     ap.add_argument("--chuva", type=float, default=0.0, help="chuva (mm) de cada registro da estacao 0; as outras somam 0,5*i")
     ap.add_argument("--historico_h", type=float, default=24.0, help="horas de serie por estacao (0 = so a ultima leitura)")
+    ap.add_argument("--arquivo", help="devolve sempre este arquivo (ex.: uma resposta real gravada em data/raw)")
     a = ap.parse_args()
+    fixo = open(a.arquivo, "rb").read() if a.arquivo else None
 
     class H(BaseHTTPRequestHandler):
         def do_GET(self):
-            b = corpo(a.cadencia, a.atraso, base=a.chuva, historico_h=a.historico_h)
+            b = fixo if fixo is not None else corpo(a.cadencia, a.atraso, base=a.chuva,
+                                                    historico_h=a.historico_h)
             self.send_response(200)
             self.send_header("Content-Length", str(len(b)))
             self.end_headers()
