@@ -1,56 +1,229 @@
-# Protocolo: coletar, validar e checar o sensor virtual (Recife)
+# Experimentos do sensor virtual
 
-## 0. O que existe e o que NÃO existe (leia primeiro)
-- **Existe e foi testado (sandbox):** compilação; testes unitários; sensor lendo um *mock* da APAC; MQTT com broker local; feedback de usuários alterando limiares; `--once`; análise estatística em dados **sintéticos**; simulador de feedback; checador do experimento (detecta 4 falhas injetadas).
-- **NÃO foi testado:** o feed **real** da APAC (o sandbox não alcança o host). O formato real, o fuso, a janela do acumulado ("chuva" é 10 min? 1 h? 24 h?) e se o feed traz histórico são **desconhecidos**. Comece por `python3 scripts/inspecionar_apac.py` na sua máquina.
-- **Não existe ainda:** ocorrências reais de alagamento (`experimento/ocorrencias.csv`). Sem elas não há validação de acurácia, só de qualidade da coleta e do mecanismo.
-- Todos os números do simulador e do notebook em modo `sintetico` valem **só para testar o código**. Nunca vão para o artigo como resultado.
+Esta pasta reúne dois experimentos e as ferramentas de coleta do sensor.
 
-## 1. Primeiro dia (30 min)
-1. `python3 scripts/inspecionar_apac.py --salvar data/raw/amostra.json` → leia o "VEREDITO SOBRE HISTÓRICO".
-   - Se o feed traz **série** (várias horas): coletas esparsas ainda permitem reconstruir o período entre elas; guarde o JSON bruto (`data/raw/`).
-   - Se traz **só a última leitura**: buraco de coleta é perda definitiva → use redundância (item 2).
-2. Confirme a unidade/janela do campo `chuva` e o fuso de `dataHora` (se `idade_dado_s` vier com deslocamento de horas, ajuste `APAC_DATAHORA_UTC`).
-3. `cmake -S . -B build && cmake --build build && ctest --test-dir build`.
+| Experimento | Situação | Seção(do projet da disciplina) |
+|---|---|---|
+| Desempenho do sensor com N clientes | pronto para rodar; alimenta o artigo da disciplina | [1](#1-experimento-de-desempenho) |
+| Validação retrospectiva (acerto dos alertas) | planejado; depende de ocorrências reais de alagamento | [3](#3-validação-retrospectiva-planejada) |
 
-## 2. Como executar quando o PC não fica ligado e a VM pode cair
-Princípio: **a coleta não pode depender de uma máquina só**, e toda interrupção precisa ser *visível* nos dados.
-1. **VM da universidade (principal):** `deploy/sensor-virtual.service` (systemd, `Restart=always`). Volta sozinho após queda/reboot; log e estado de limiares são gravados de forma atômica; `boot_id`/`seq` no log mostram cada reinício e salto.
-2. **Seu PC (secundário):** `deploy/coletar_once.sh` no cron (`*/10 * * * *`) ou o laço normal enquanto estiver ligado. Em outra pasta `data/`, para não misturar estado de limiares.
-3. **Nuvem (opcional, NÃO testado):** `.github/workflows/coletar.yml` coleta a cada 15 min no GitHub Actions (atrasa e pode pular; precisa alcançar a porta 41120). Use só como complemento.
-4. **Unir:** `python mesclar_logs.py vm.csv pc.csv -o ../data/leituras_mescladas.csv --intervalo 600`. Em teste sintético, dois coletores com ~89% de cobertura cada, falhando em horários independentes, deram ~98% unidos.
-5. Os campos de risco/alerta dos coletores secundários usam o estado de limiares **deles**. Na análise use sempre chuva e maré brutas e recalcule o risco (`risco_offline`) com os limiares do coletor principal.
-6. Agende `checar_experimento.py` diariamente (item 3) para saber cedo se algo parou.
+Os números que saem em modo sintético (`gerar_sinteticos.py`, `simulador_feedback.py`, notebook em modo `sintetico`) servem só para testar o código. Não use esses números como resultado.
 
-## 3. Como saber se o experimento faz sentido (3 camadas)
-Rode: `python checar_experimento.py --log ../data/leituras_log.csv --tabua ../data/mare_recife.csv [--ocorrencias ocorrencias.csv] [--feedback ../data/feedback_log.csv]` (relatório em `resultados/checagem.md`).
+---
 
-**Camada A – a coleta é utilizável?** cobertura temporal; lacunas e reinícios; cobertura por hora do dia; **cobertura × fase da maré e × chuva** (se o PC some justamente quando chove ou na maré alta, a amostra é enviesada); disponibilidade do feed; idade do dado; plausibilidade física.
+## 1. Experimento de desempenho
 
-**Camada B – a implementação está correta?** maré do C == maré recomputada em Python; `alerta` registrado == regra recalculada com os limiares do log; nenhum alerta sem chuva (controle negativo); fração do tempo com maré ≥ limiar (a versão antiga dava ~50%). Além disso: `ctest` (convergência, limites, interpolação) e `simulador_feedback.py --paridade build/replay_passo` (regra do C == regra do Python, diferença < 1e-9).
+### 1.1 O que mede
 
-**Camada C – o sensor acerta mais que o acaso?** (precisa de ocorrências) cobertura nos momentos das ocorrências; **placebo por deslocamento temporal** (CSI observado vs ocorrências deslocadas, preserva autocorrelação); baselines só-chuva e só-maré; interação chuva×maré.
+- **Sistema:** só o processo `device_recife`. O broker e o painel ficam fora da medição.
+- **Fator:** N clientes que respondem à pergunta do painel em toda leitura (pior caso), com N ∈ {0, 1, 10, 50, 100}.
+- **Métricas:** duração do ciclo (média e p95) e de cada etapa; CPU do processo por ciclo; tempo de tratamento de cada confirmação; memória residente.
+- **Parâmetros fixos:** ciclo de 30 s; limites do feedback (`include/config.h`); feed da APAC servido por um mock local que repete uma resposta real gravada.
 
-## 4. Validação estatística (plano a congelar antes de olhar o teste)
-- **Unidade:** janela de 1 h (sensibilidade: 30 min e 3 h; antecedência 0, 1, 3 h). Rótulo = houve ocorrência na janela.
-- **Divisão temporal:** primeiros ~60% para calibrar, restante para teste com limiares congelados (ou rolling-origin). Se o feedback estiver ligado, **congele os limiares** (`ADAPT_HABILITADO 0`) no período de teste, senão o alvo se move.
-- **Desfecho principal:** TSS no teste, IC95 por bootstrap em blocos de 24 janelas. Secundários: POD, FAR, CSI, MCC, antecedência, desempenho por evento.
-- **Hipótese central:** chuva e maré juntas superam cada uma isolada (interação por Firth+LRT, ΔAUC por bootstrap em blocos, McNemar exato pareado, Holm).
-- **Tamanho amostral:** ~10 eventos por preditor (30 para 3); ~60 eventos para IC95 de largura 0,20 em POD=0,8. Com menos, reporte regra simples com IC exatos e estudos de caso.
-- **Feedback (simulação):** `python simulador_feedback.py --seeds 30 --paridade ../build/replay_passo`. Compara política estática, só-confirmação-de-alertas, completa (exploração + relatos espontâneos) e oráculo, em 10 cenários (limiar inicial alto/baixo, deriva, poucos/muitos usuários, ruído, envenenamento aleatório e dirigido). Teste pareado de Wilcoxon por semente + Holm. Isso valida o **mecanismo**; não prova utilidade com usuários reais.
-- **Feedback (real):** piloto com usuários exige avaliação ética (CEP/CNS 510/2016) e ≥ dezenas de respostas por semana para o mecanismo ter efeito (o simulador mostra efeito nulo com ~0,1 resposta/pergunta).
+O script `rodar_desempenho.sh` não altera `include/config.h`. Ele grava os parâmetros do experimento em `<saída>/build/parametros.h`, compila um binário separado com `MEDIR_DESEMPENHO=1` e deixa o build de produção intacto.
 
-## 5. Limitações a declarar
-- Rótulo = alagamento registrado, não refluxo comprovado; registros subestimam eventos.
-- Maré = previsão da tábua, não observada (sem surgência meteorológica).
-- Limiares iniciais provisórios; unidade da chuva da APAC a confirmar.
-- Feedback anônimo é vulnerável a envenenamento; o simulador mede o dano em dois modelos simples de atacante, não em ataques adaptativos.
-- A regra de adaptação foi projetada com a ajuda do próprio simulador (a versão inicial derivava sob ruído); por isso valide-a em **dados/cenários não usados no projeto** antes de afirmar generalização.
+### 1.2 Requisitos (uma vez)
+
+```bash
+sudo apt install -y build-essential cmake libcurl4-openssl-dev libcjson-dev libmosquitto-dev mosquitto tmux
+
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r experimento/requirements.txt
+```
+
+### 1.3 Antes de cada sessão
+
+1. Deixe o Mosquitto rodando (`mosquitto -c deploy/mosquitto.conf` num terminal à parte, se ele não sobe como serviço). O experimento usa os tópicos `desempenho/recife/*`, separados dos de produção.
+2. Pare o sensor de produção, se ele roda na mesma máquina: `sudo systemctl stop sensor-virtual`. O script se recusa a rodar se encontrar outro `device_recife` ativo (`FORCAR=1` ignora a checagem).
+3. Confira se existe uma resposta real da APAC em `data/raw/apac_*.json`. O sensor de produção grava uma a cada 10 ciclos. Sem ela, o script usa um feed sintético e avisa.
+4. Confira se a tábua de maré (`data/mare_recife.csv`) cobre pelo menos até amanhã. O script verifica isso.
+
+### 1.4 Executar
+
+Rode tudo **da raiz do repositório**, **sem `sudo`** e dentro do `tmux` (fechar o terminal mata o experimento):
+
+```bash
+tmux new -s exp
+source .venv/bin/activate
+
+# 1) Piloto (~22 min): N = 0 e 100, 2 repetições de 5 min
+experimento/rodar_desempenho.sh piloto
+python3 experimento/analisar_desempenho.py experimento/resultados/desempenho-piloto --piloto
+
+# 2) Completo (~4 h no padrão): 5 níveis x 5 repetições x 10 min, em ordem aleatória
+experimento/rodar_desempenho.sh iniciar
+```
+
+A seção 7 do `resumo.txt` do piloto sugere quantas repetições usar no experimento completo.
+
+Comandos úteis:
+
+```bash
+experimento/rodar_desempenho.sh estado    # corridas feitas e tempo restante
+experimento/rodar_desempenho.sh parar     # interrompe
+```
+
+Para sair do tmux sem parar nada, aperte `Ctrl+B` e depois `D`; para voltar, use `tmux attach -t exp`. Se a máquina desligar, rode `iniciar` de novo: as corridas concluídas ficam e a interrompida recomeça.
+
+### 1.5 Variáveis
+
+Passe as variáveis na frente do comando, por exemplo `REPETICOES=3 DURACAO_S=300 experimento/rodar_desempenho.sh iniciar`.
+
+| Variável | Padrão | Uso |
+|---|---|---|
+| `NIVEIS` | `0 1 10 50 100` | valores de N; acrescente `200` para passar do limite de 128 usuários da tabela do feedback |
+| `REPETICOES` | `5` | repetições por nível |
+| `DURACAO_S` | `600` | duração de cada corrida em segundos |
+| `INTERVALO` | `30` | período do ciclo; mantenha 30, que é o valor do sistema |
+| `FEED` | a mais nova em `data/raw` | resposta gravada da APAC que o mock repete |
+| `CPU_SENSOR`, `CPU_CARGA` | vazio | núcleos para o sensor e para a carga (`taskset`), por exemplo `0-1` e `2-3` |
+| `SAIDA` | `experimento/resultados/desempenho` | pasta dos resultados |
+| `SEMENTE` | `1` | semente da ordem aleatória das corridas |
+| `INIBIDO` | vazio | use `INIBIDO=1` para pular o bloqueio de suspensão (necessário no WSL) |
+
+Escolha as variáveis antes do primeiro `iniciar` e mantenha até o fim. Se mudar no meio, o script recusa continuar; use outra `SAIDA` ou apague a pasta.
+
+Tempo aproximado: cada corrida leva `DURACAO_S` + 20 s. Com `DURACAO_S=300`, cada corrida tem só 8 ciclos úteis, e o p95 da duração do ciclo fica quase igual ao máximo.
+
+### 1.6 Resultados
+
+```
+experimento/resultados/desempenho/
+├── manifesto.txt          máquina, CPU, memória, SO, commit, feed e parâmetros
+├── plano.txt              ordem das corridas
+├── build/                 binário do experimento e parametros.h
+├── corridas/N<n>_r<r>/
+│   ├── desempenho_ciclos.csv     uma linha por ciclo: tempo de cada etapa, CPU, memória
+│   ├── desempenho_feedback.csv   uma linha por confirmação: tempo de tratamento, aceita ou não
+│   ├── proc.csv                  monitor externo (/proc a cada 1 s)
+│   ├── feedback_log.csv          destino de cada confirmação (aceita, limite_usuario...)
+│   └── carga_resumo.json         início e fim da carga, clientes conectados, respostas enviadas
+└── analise/               (gerada pelo analisar_desempenho.py)
+```
+
+A pasta `experimento/resultados/` está no `.gitignore`.
+
+### 1.7 Análise
+
+```bash
+python3 experimento/analisar_desempenho.py experimento/resultados/desempenho
+```
+
+Saídas em `experimento/resultados/desempenho/analise/`:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `resumo.txt` | média e IC de 95% por nível; tempo por etapa; diferença de cada nível para N = 0; ANOVA de um fator; validação do modelo linear (ajuste com N ≤ 50, previsão em N = 100); conferências |
+| `por_corrida.csv` | uma linha por corrida, com todas as métricas |
+| `por_nivel.csv` | média e meia largura do IC por nível |
+| `tabela_desempenho.tex` | linhas prontas para a tabela do artigo |
+| `fig_desempenho.pdf` / `.png` | (a) CPU por ciclo × N com a reta do modelo; (b) duração do ciclo × N |
+
+A análise descarta os 2 primeiros ciclos de cada corrida (aquecimento; `--aquecimento` muda isso). Para outros gráficos, comece pelo `por_corrida.csv`; para distribuições, use os CSV de cada corrida.
+
+### 1.8 Problemas comuns
+
+| Mensagem | Causa e solução |
+|---|---|
+| `Failed to inhibit: Access denied` | o usuário não pode bloquear a suspensão (comum no WSL). Rode com `INIBIDO=1`. No WSL, desative a suspensão do Windows em *Configurações → Sistema → Energia* durante o experimento. |
+| `Failed to execute : No such file or directory` | o script foi chamado como `bash rodar_desempenho.sh`. Chame como `experimento/rodar_desempenho.sh` a partir da raiz. |
+| `falta o paho-mqtt` | o `.venv` não está ativo, ou o script rodou com `sudo`. Ative o `.venv` e rode sem `sudo`. |
+| `plano.txt foi criado com outros parametros` | as variáveis mudaram depois do primeiro `iniciar`. Use outra `SAIDA` ou apague a pasta. |
+| pastas de resultado com dono `root` | o script rodou com `sudo`. Corrija com `sudo chown -R "$USER": experimento/resultados`. |
+
+---
+
+## 2. Coleta contínua
+
+### 2.1 Primeiro dia
+
+```bash
+python3 scripts/inspecionar_apac.py --salvar data/raw/amostra.json
+cmake -S . -B build && cmake --build build && ctest --test-dir build
+```
+
+Leia o "VEREDITO SOBRE HISTÓRICO" do `inspecionar_apac.py`:
+
+- Se o feed traz uma série de várias horas, coletas esparsas ainda reconstroem o período entre elas.
+- Se traz só a última leitura, cada buraco de coleta é perda definitiva, e a coleta redundante (2.2) passa a ser necessária.
+
+Confirme também a janela do campo `chuva` e o fuso de `dataHora`. Se `idade_dado_s` vier deslocada em horas, ajuste `APAC_DATAHORA_UTC` em `include/config.h`.
+
+### 2.2 Quando nenhuma máquina fica ligada o tempo todo
+
+A coleta não deve depender de uma máquina só, e toda interrupção precisa aparecer nos dados.
+
+1. **VM da universidade(tipo uma nuvem) (principal):** `deploy/sensor-virtual.service` (systemd, `Restart=always`). O serviço volta sozinho após queda ou reinício, e os campos `boot_id` e `seq` do log mostram cada reinício e cada salto.
+2. **PC pessoal (secundário):** `deploy/coletar_once.sh` no cron (`*/10 * * * *`), com outra pasta `data/` para não misturar o estado dos limiares.
+3. **Unir os logs** (dentro de `experimento/`):
+   ```bash
+   python3 mesclar_logs.py vm.csv pc.csv -o ../data/leituras_mescladas.csv --intervalo 600
+   ```
+   Os campos de risco dos coletores secundários usam os limiares deles. Na análise, use chuva e maré brutas e recalcule o risco com os limiares do coletor principal.
+4. **Checar todo dia** (dentro de `experimento/`):
+   ```bash
+   python3 checar_experimento.py --log ../data/leituras_log.csv --tabua ../data/mare_recife.csv \
+       [--ocorrencias ocorrencias.csv] [--feedback ../data/feedback_log.csv]
+   ```
+   O relatório sai em `resultados/checagem.md` e cobre três camadas:
+   - **A, coleta:** cobertura no tempo, lacunas, reinícios, cobertura por fase da maré e por chuva, idade do dado.
+   - **B, implementação:** maré do C igual à recalculada em Python; estado registrado igual à regra recalculada; nenhum alerta sem chuva.
+   - **C, acerto:** só com ocorrências (seção 3).
+
+---
+
+## 3. Validação retrospectiva (planejada)
+
+Depende de `experimento/ocorrencias.csv` (modelo em `ocorrencias_template.csv`), que ainda não existe. Congele este plano antes de olhar o período de teste.
+
+- **Unidade:** janela de 1 h (sensibilidade com 30 min e 3 h; antecedência de 0, 1 e 3 h). O rótulo indica se houve ocorrência na janela.
+- **Divisão temporal:** os primeiros ~60% calibram; o restante testa com limiares congelados (`ADAPT_HABILITADO 0`).
+- **Desfecho principal:** TSS no teste, com IC de 95% por bootstrap em blocos de 24 janelas. Secundários: POD, FAR, CSI, MCC e antecedência.
+- **Hipótese central:** chuva e maré juntas superam cada uma isolada (interação por Firth com LRT, ΔAUC por bootstrap em blocos, McNemar exato pareado, correção de Holm).
+- **Controle:** placebo por deslocamento temporal das ocorrências.
+- **Tamanho da amostra:** cerca de 10 eventos por preditor; cerca de 60 eventos para um IC de largura 0,20 em POD = 0,8. Com menos, reporte a regra simples com IC exato e estudos de caso.
+
+Análise em `experimento.ipynb` e `sensor_stats.py`.
+
+---
+
+## 4. Simulador do feedback
+
+```bash
+cd experimento
+python3 simulador_feedback.py --seeds 30 --paridade ../build/replay_passo
+```
+
+Compara quatro políticas (estática, só confirmação de alertas, completa e oráculo) em 10 cenários, como limiar inicial alto ou baixo, deriva, ruído e envenenamento. A opção `--paridade` confere se a regra do C e a do Python dão o mesmo resultado. O simulador valida o mecanismo, mas não prova utilidade com usuários reais. Um piloto com usuários exige avaliação ética (CEP, Resolução CNS 510/2016).
+
+---
+
+## 5. Limitações
+
+- O rótulo é alagamento registrado, não refluxo comprovado, e os registros subestimam os eventos.
+- A maré vem da previsão da tábua, sem a parcela meteorológica.
+- Os limiares iniciais são provisórios.
+- O feedback anônimo é vulnerável a envenenamento; o simulador mede o dano só em dois modelos simples de atacante.
+- O simulador ajudou a projetar a regra de adaptação; valide a regra em cenários que não entraram no projeto.
+- O experimento de desempenho mede o sensor na máquina usada no teste. Se essa máquina não for a de produção (por exemplo, WSL num PC pessoal), declare isso no artigo.
+
+---
 
 ## 6. Arquivos
-`sensor_stats.py` (métricas, janelas, bootstrap, Firth) · `experimento.ipynb` (análise; começa em modo sintético) · `checar_experimento.py` · `simulador_feedback.py` · `mesclar_logs.py` · `frescor.py` + `mqtt_logger.py` (experimento de frescor) · `mock_apac.py` (só teste) · `gerar_sinteticos.py` (só teste) · `ocorrencias_template.csv`.
 
-## 7. Experimento de frescor (independe de ocorrências)
-1. Em paralelo ao sensor, rode `python mqtt_logger.py --saida recebimentos.csv` (relógios sincronizados por NTP ou mesma máquina).
-2. Analise com `frescor.py`: `resumo_frescor` (AoI médio e de pico), `disponibilidade`, `cadencia_fonte`, `orcamento_de_frescor`.
-3. `dataHora` tem resolução de minuto → `idade_dado_s` tem incerteza de até 60 s; declare.
+| Arquivo | Uso |
+|---|---|
+| `rodar_desempenho.sh` | roda o experimento de desempenho |
+| `carga_clientes.py` | N clientes MQTT que respondem como o painel |
+| `amostrar_proc.py` | monitor externo de CPU e memória |
+| `analisar_desempenho.py` | estatística, tabela e figura do desempenho |
+| `mock_apac.py` | serve uma resposta da APAC localmente (só teste) |
+| `mesclar_logs.py` | une logs de coletores diferentes |
+| `checar_experimento.py` | checagem diária da coleta |
+| `sensor_stats.py`, `experimento.ipynb` | análise da validação retrospectiva |
+| `simulador_feedback.py` | simulação do mecanismo de feedback |
+| `previsao_markov.py`, `dados_historicos.py` | análises auxiliares |
+| `frescor.py`, `mqtt_logger.py` | experimento de frescor (fora do artigo atual) |
+| `gerar_sinteticos.py` | dados sintéticos (só teste) |
+| `ocorrencias_template.csv` | modelo do arquivo de ocorrências |
