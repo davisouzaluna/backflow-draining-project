@@ -2,7 +2,7 @@
 import argparse
 import json
 import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 def corpo(cadencia_s, atraso_s, estacoes=4, base=0.0, historico_h=0):
@@ -48,7 +48,7 @@ def main():
         def log_message(self, *args):
             pass
 
-    HTTPServer(("127.0.0.1", a.port), H).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", a.port), H).serve_forever()
 
 
 if __name__ == "__main__":

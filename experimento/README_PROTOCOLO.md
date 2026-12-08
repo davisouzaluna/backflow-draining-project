@@ -4,7 +4,8 @@ Esta pasta reúne dois experimentos e as ferramentas de coleta do sensor.
 
 | Experimento | Situação | Seção(do projet da disciplina) |
 |---|---|---|
-| Desempenho do sensor com N clientes | pronto para rodar; alimenta o artigo da disciplina | [1](#1-experimento-de-desempenho) |
+| RTT do sistema com vários sensores e clientes | pronto para rodar; alimenta o artigo da disciplina | [7](#7-experimento-de-rtt-sensores-e-clientes) |
+| Desempenho do sensor com N clientes (piloto) | concluído; substituído pelo experimento de RTT | [1](#1-experimento-de-desempenho) |
 | Validação retrospectiva (acerto dos alertas) | planejado; depende de ocorrências reais de alagamento | [3](#3-validação-retrospectiva-planejada) |
 
 Os números que saem em modo sintético (`gerar_sinteticos.py`, `simulador_feedback.py`, notebook em modo `sintetico`) servem só para testar o código. Não use esses números como resultado.
@@ -218,6 +219,9 @@ Compara quatro políticas (estática, só confirmação de alertas, completa e o
 | `carga_clientes.py` | N clientes MQTT que respondem como o painel |
 | `amostrar_proc.py` | monitor externo de CPU e memória |
 | `analisar_desempenho.py` | estatística, tabela e figura do desempenho |
+| `rodar_rtt.sh` | roda o experimento de RTT (sensores e clientes) |
+| `clientes_rtt.py` | clientes MQTT, um processo cada, que respondem como o painel |
+| `analisar_rtt.py` | RTT por combinação, tabela e figura |
 | `mock_apac.py` | serve uma resposta da APAC localmente (só teste) |
 | `mesclar_logs.py` | une logs de coletores diferentes |
 | `checar_experimento.py` | checagem diária da coleta |
@@ -227,3 +231,47 @@ Compara quatro políticas (estática, só confirmação de alertas, completa e o
 | `frescor.py`, `mqtt_logger.py` | experimento de frescor (fora do artigo atual) |
 | `gerar_sinteticos.py` | dados sintéticos (só teste) |
 | `ocorrencias_template.csv` | modelo do arquivo de ocorrências |
+
+---
+
+## 7. Experimento de RTT (sensores e clientes)
+
+### 7.1 O que mede
+
+- **Métrica:** RTT de cada resposta, do instante em que o sensor publica a leitura (`pub_ms` do payload) até o fim do tratamento da resposta no mesmo sensor (`desempenho_feedback.csv`). O caminho é sensor, broker, cliente, broker e sensor. As duas marcas usam o relógio da mesma máquina.
+- **Fatores:** número de sensores, S ∈ {1, 10, 50}, e número de clientes, C ∈ {1, 10, 50, 100}. Cada sensor e cada cliente é um processo.
+- **Carga:** cada cliente assina as leituras de todos os sensores e responde a toda leitura (pior caso), com QoS 1, no tópico de feedback do sensor que a publicou.
+- **Parâmetros fixos:** ciclo de 30 s; limites do feedback (`include/config.h`); feed da APAC servido por um mock local (resposta real gravada, se houver em `data/raw`).
+
+O script não altera o código do sensor. Para cada sensor i, ele compila um binário com identificador MQTT, tópicos (`rtt/recife/s<i>/...`) e pasta de dados próprios.
+
+### 7.2 Antes de rodar: desligar o algoritmo de Nagle no broker
+
+Sem isso, o RTT com poucos clientes fica em torno de 40 ms por causa da interação entre o algoritmo de Nagle e o ACK atrasado do TCP.
+
+```bash
+echo "set_tcp_nodelay true" | sudo tee /etc/mosquitto/conf.d/nodelay.conf
+sudo service mosquitto restart
+```
+
+### 7.3 Executar
+
+Na raiz do repositório, com o `.venv` ativo e sem `sudo`:
+
+```bash
+# 3 x 4 combinações x 3 repetições x 5 min, em ordem aleatória (~3 h 30)
+INIBIDO=1 experimento/rodar_rtt.sh iniciar
+
+# mais curto: corridas de 3 min (~2 h 20)
+INIBIDO=1 DURACAO_S=180 experimento/rodar_rtt.sh iniciar
+
+experimento/rodar_rtt.sh estado     # progresso
+experimento/rodar_rtt.sh parar      # interrompe; retoma com iniciar
+python3 experimento/analisar_rtt.py experimento/resultados/rtt
+```
+
+Variáveis: `SENSORES`, `CLIENTES`, `REPETICOES`, `DURACAO_S`, `INTERVALO`, `MQTT_HOST`, `MQTT_PORTA`, `MOCK_PORTA`, `FEED`, `SEMENTE`, `P_HOUVE`, `SAIDA`.
+
+### 7.4 Resultados
+
+Em `experimento/resultados/rtt/analise`: `por_corrida.csv`, `por_nivel.csv` (média das corridas e IC de 95%), `resumo.txt`, `fig_rtt.pdf`/`.png` (RTT médio por número de clientes, uma linha por número de sensores) e `tabela_rtt.tex`. O `resumo.txt` avisa se alguma corrida recebeu menos de 95% das respostas esperadas ou se o RTT com 1 sensor e 1 cliente passou de 20 ms (sinal de que o Nagle continua ligado).
