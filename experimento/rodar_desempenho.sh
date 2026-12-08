@@ -33,7 +33,7 @@ if { [ "$CMD" = "iniciar" ] || [ "$CMD" = "piloto" ]; } && [ -z "${INIBIDO:-}" ]
    command -v systemd-inhibit >/dev/null 2>&1 && systemd-inhibit --list >/dev/null 2>&1; then
     export INIBIDO=1
     exec systemd-inhibit --what=sleep:idle --who=rodar_desempenho \
-        --why="experimento de desempenho" "$0" "$@"
+        --why="experimento de desempenho" bash "$EXP/rodar_desempenho.sh" "$@"
 fi
 
 NIVEIS="${NIVEIS:-0 1 10 50 100}"

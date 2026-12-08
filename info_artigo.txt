@@ -1,0 +1,50 @@
+== manifesto
+=== sessao iniciada em 2026-12-05 18:50:07 -0300
+maquina: Linux DESKTOP-TC2VJGA 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu: Intel(R) Core(TM) i7-10700 CPU @ 2.90GHz (16 nucleos)
+memoria: 16326300 kB
+so: Ubuntu 24.04.5 LTS
+mosquitto: mosquitto version 2.0.18
+python: Python 3.12.3; paho: 2.2.0
+commit: 4513291 (arquivos alterados: 1)
+niveis: 0 100; repeticoes: 2; duracao_s: 300; intervalo_s: 30
+broker: 127.0.0.1:1883; mock: 127.0.0.1:8098
+feed: sintetico (mock_apac.py --historico_h 24 --chuva 3)
+semente: 1; p_houve: 0.5; so_perguntas: 0
+cpu_sensor: livre; cpu_carga: livre; tipo_build: padrao
+== CPU
+CPU(s):                                  16
+Model name:                              Intel(R) Core(TM) i7-10700 CPU @ 2.90GHz
+Thread(s) per core:                      2
+Core(s) per socket:                      8
+== memoria do WSL
+               total        used        free      shared  buff/cache   available
+Mem:            15Gi       1.4Gi        13Gi       3.5Mi       465Mi        14Gi
+== memoria fisica (Windows)
+31,9
+== Windows
+Microsoft Windows 11 Pro
+
+Microsoft Windows [vers∆o 10.0.26300.9974]
+== WSL
+Vers„o do WSL: 2.7.10.0
+Vers„o do kernel: 6.18.33.2-2
+Vers„o do WSLg: 1.0.73.2
+Vers„o do MSRDC: 1.2.6676
+Vers„o do Direct3D: 1.611.1-81528511
+Vers„o do DXCore: 10.0.26100.1-240331-1435.ge-release
+Vers„o do Windows: 10.0.26300.9974
+== Linux
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+6.18.33.2-microsoft-standard-WSL2
+== Mosquitto
+mosquitto version 2.0.18
+== feeds gravados
+ls: cannot access 'data/raw/apac_*.json': No such file or directory
+== codigo
+18
+2561
+inspecionar_apac.py
+teste_cenarios.sh
+== commit
+4513291 experimento de desempenho do sensor com n clientes
