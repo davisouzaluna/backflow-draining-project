@@ -86,8 +86,8 @@ const char *analisador_nome_comparacao(ComparacaoMeta c)
 const char *analisador_nome_risco(NivelRisco r)
 {
     switch (r) {
-    case RISCO_OCORRENDO: return "BACKFLOW EM OCORRENCIA";
-    case RISCO_POTENCIAL: return "RISCO DE BACKFLOW";
+    case RISCO_OCORRENDO: return "ALAGAMENTO COMPOSTO EM OCORRENCIA";
+    case RISCO_POTENCIAL: return "RISCO DE ALAGAMENTO COMPOSTO";
     case RISCO_NENHUM:    return "SEM RISCO";
     default:              return "DADOS INSUFICIENTES";
     }
