@@ -67,6 +67,10 @@ ctest --test-dir build           # testes unitários (adaptador, maré interpola
 
 Coleta com PC que nem sempre fica ligado, validação estatística e checagem do experimento: veja `experimento/README_PROTOCOLO.md`.
 
+## Resultado Experimento
+
+https://doi.org/10.5281/zenodo.25070071
+
 ### Referências
 - OBARA, Chloe et al. Drainage failure and associated urban impacts under combined sea-level rise and precipitation scenarios. Scientific Reports, v. 15, n. 1, p. 23436, 2025. 
 
